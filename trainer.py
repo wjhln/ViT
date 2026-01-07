@@ -1,9 +1,13 @@
 from config import Config
 from dataset import build_dataloader
 from model import VisionTransformer, CNNModel
+import torch
 import torch.nn as nn
 from torch import optim
 from torch.utils.tensorboard import SummaryWriter
+from pytorch_grad_cam import GradCAM
+from pytorch_grad_cam.utils.image import show_cam_on_image
+import numpy as np
 
 class Trainer(object):
     def __init__(self, cfg: Config):
@@ -30,6 +34,9 @@ class Trainer(object):
             self.model = self.model.cuda()
         self.loss_fn = nn.CrossEntropyLoss()
         self.writer = SummaryWriter('runs/vit_training')
+
+        if self.cfg.model_type == 'cnn':
+            self.cam = GradCAM(model=self.model, target_layers=[self.model.conv6])
 
     def train(self):
         optimizer = optim.AdamW(self.model.parameters(), lr=self.cfg.lr, weight_decay=1e-3)
@@ -62,6 +69,37 @@ class Trainer(object):
             
             self.writer.add_scalar('Loss/Train', avg_epoch_loss, epoch)
             self.writer.add_scalar('Accuracy/Train', avg_epoch_accuracy, epoch)
+            self.visualize_gradcam(epoch)
                 
             print(f"Epoch {epoch}: Loss={avg_epoch_loss:.4f}, Accuracy={avg_epoch_accuracy:.4f}")
 
+    
+    def visualize_gradcam(self, epoch):
+        if self.cfg.model_type != 'cnn':
+            return
+        
+        self.model.eval()
+        with torch.no_grad():
+            images, lables = next(iter(self.test_loader))
+            if self.cfg.is_cuda:
+                images = images.cuda()
+        
+        num_vis = min(8, images.size(0))
+        vis_images = []
+        vis_originals = []
+
+        for i in range(num_vis):
+            img = images[i:i+1]
+            gray_cam = self.cam(img)
+            gray_cam = gray_cam[0]
+            rgb_img = img[0].cpu().numpy().transpose(1,2,0)
+            rgb_img = (rgb_img - rgb_img.min()) / (rgb_img.max() - rgb_img.min())
+            cam_image = show_cam_on_image(rgb_img, gray_cam, use_rgb=True)
+            vis_images.append(cam_image)
+            vis_originals.append(rgb_img)
+        
+        vis_images = np.stack(vis_images).transpose(0, 3, 1, 2) / 255.0
+        vis_originals = np.stack(vis_originals).transpose(0, 3, 1, 2)
+        if epoch == 0:
+            self.writer.add_images('Original', vis_originals, epoch)
+        self.writer.add_images('Heatmap', vis_images, epoch)
