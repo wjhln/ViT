@@ -1,6 +1,6 @@
 from config import Config
 from dataset import build_dataloader
-from model import VisionTransformer
+from model import VisionTransformer, CNNModel
 import torch.nn as nn
 from torch import optim
 from torch.utils.tensorboard import SummaryWriter
@@ -9,17 +9,23 @@ class Trainer(object):
     def __init__(self, cfg: Config):
         self.cfg = cfg
         self.train_loader, self.test_loader = build_dataloader(self.cfg)
-        self.model = VisionTransformer(
-            self.cfg.n_channels,
-            self.cfg.image_size,
-            self.cfg.embed_dim,
-            self.cfg.patch_size,
-            self.cfg.n_attention_heads,
-            self.cfg.dropout,
-            self.cfg.forward_mul,
-            self.cfg.n_layers,
-            self.cfg.n_classes
-        )
+        if self.cfg.model_type == 'vit':
+            self.model = VisionTransformer(
+                self.cfg.n_channels,
+                self.cfg.image_size,
+                self.cfg.embed_dim,
+                self.cfg.patch_size,
+                self.cfg.n_attention_heads,
+                self.cfg.dropout,
+                self.cfg.forward_mul,
+                self.cfg.n_layers,
+                self.cfg.n_classes
+            )
+        elif self.cfg.model_type == 'cnn':
+            self.model = CNNModel(self.cfg.n_channels, self.cfg.n_classes, self.cfg.dropout)
+        else:
+            raise ValueError("Unsupported model type !!!")
+        
         if self.cfg.is_cuda:
             self.model = self.model.cuda()
         self.loss_fn = nn.CrossEntropyLoss()

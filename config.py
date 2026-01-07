@@ -16,6 +16,7 @@ class Config:
     n_layers = 6
     
     # training
+    model_type = 'cnn'
     num_workers = 4
     batch_size = 128
     epochs = 200
